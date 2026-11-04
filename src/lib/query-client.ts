@@ -104,3 +104,4 @@ export const queryKeys = {
       ['admin', 'governance', 'settings', params] as const,
   },
 };
+

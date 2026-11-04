@@ -65,3 +65,4 @@ function ToastCard({ item, onDismiss }: { item: ToastItem; onDismiss: () => void
     </div>
   );
 }
+

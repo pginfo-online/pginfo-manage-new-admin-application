@@ -19,3 +19,4 @@ export const useUIStore = create<UIState>((set) => ({
   setMobileMenuOpen: (open) => set({ mobileMenuOpen: open }),
   setGlobalOrgFilter: (orgId) => set({ globalOrgFilter: orgId }),
 }));
+

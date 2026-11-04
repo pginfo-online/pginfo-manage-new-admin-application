@@ -28,3 +28,4 @@ export interface BaseListQueryParams {
   limit?: number;
   search?: string;
 }
+

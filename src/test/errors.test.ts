@@ -42,3 +42,4 @@ describe('errors', () => {
     expect(formatErrorMessage(err429)).toContain('Rate limit exceeded');
   });
 });
+

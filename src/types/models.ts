@@ -572,3 +572,4 @@ export interface PortfolioReportRow {
   openComplaints: number;
   openCases: number;
 }
+

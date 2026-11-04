@@ -117,3 +117,4 @@ export function StatusBadge({ status }: { status: string | boolean | undefined |
 
   return <Badge variant="secondary">{s.replace(/_/g, ' ')}</Badge>;
 }
+
