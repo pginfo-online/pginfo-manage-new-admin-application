@@ -96,11 +96,9 @@ admin/
 - Node.js >= 20.x
 - pnpm >= 9.x (or pnpm 12)
 
-### 1. Configure Environment
-```sh
-cp .env.example .env.local
-```
-Set `NEXT_PUBLIC_API_URL` to point to your backend API (default `http://localhost:3000/api/v1`).
+### 1. Configure the API
+
+The admin app uses the same-origin `/api/v1` proxy, which forwards to the backend at `http://127.0.0.1:3009` by default. Set `PGINFO_BACKEND_ORIGIN` to use a different backend origin. An explicitly configured `NEXT_PUBLIC_API_URL` can still point at a direct HTTP(S) API endpoint.
 
 ### 2. Install Dependencies
 ```sh
@@ -109,7 +107,7 @@ pnpm install
 
 ### 3. Development Server
 ```sh
-pnpm run dev
+pnpm run dev --port 3001
 ```
 Open [http://localhost:3001](http://localhost:3001) in your browser.
 

@@ -43,8 +43,9 @@ export default function BookingsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.bookings.list(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminBookingItem>>('admin/bookings', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('bookings.read'),
@@ -163,10 +164,10 @@ export default function BookingsPage() {
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="font-semibold text-foreground">
-                          {b.user.firstName} {b.user.lastName || ''}
+                          {b.guestName}
                         </span>
                         <span className="text-xs text-muted font-mono">
-                          {b.user.mobile || b.user.email}
+                          {b.guestMobile || b.guestEmail}
                         </span>
                       </div>
                     </TableCell>
@@ -176,16 +177,16 @@ export default function BookingsPage() {
                         {b.property.name}
                       </span>
                       <span className="text-muted block">
-                        Room {b.room.roomNumber} · Bed {b.bed.bedNumber}
+                        {b.bed ? `Room ${b.bed.room.roomNumber} · Bed ${b.bed.bedNumber}` : "Unassigned"}
                       </span>
                     </TableCell>
 
                     <TableCell className="text-xs font-semibold text-foreground">
-                      {formatPaise(b.tokenAmountPaise)}
+                      {formatPaise(b.tokenAmount)}
                     </TableCell>
 
                     <TableCell className="text-xs font-medium text-foreground">
-                      {formatDate(b.expectedCheckInDate)}
+                      {formatDate(b.expectedMoveIn)}
                     </TableCell>
 
                     <TableCell className="text-xs text-muted">

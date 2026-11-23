@@ -39,7 +39,7 @@ export default function DashboardPage() {
     queryKey: queryKeys.dashboard({ dateRange }),
     queryFn: () => {
       const now = new Date();
-      let params: Record<string, string> = {};
+      let params = { from: new Date(0).toISOString(), to: now.toISOString() };
       if (dateRange === 'month') {
         const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
         params = { from: from.toISOString(), to: now.toISOString() };

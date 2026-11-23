@@ -62,50 +62,19 @@ export default function ComplaintsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.support.complaints(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminComplaintItem>>('admin/complaints', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('support.read'),
   });
 
   // Complaint detail query
-  const { data: complaintDetail, isLoading: isLoadingDetail } = useQuery({
+  const { data: complaintDetail, isLoading: isLoadingDetail, error: detailError, refetch: retryDetail } = useQuery({
     queryKey: queryKeys.support.complaint(selectedComplaintId || ''),
     queryFn: () =>
-      apiClient<{
-        id: string;
-        ticketNumber: string;
-        title: string;
-        description: string;
-        urgency: ComplaintUrgency;
-        status: ComplaintStatus;
-        createdAt: string;
-        property: { id: string; name: string };
-        resident?: {
-          id: string;
-          user: { firstName: string; lastName: string | null; email: string; mobile: string | null };
-        } | null;
-        assignedTo?: {
-          id: string;
-          firstName: string;
-          lastName: string | null;
-        } | null;
-        comments?: Array<{
-          id: string;
-          comment: string;
-          isInternal: boolean;
-          createdAt: string;
-          user: { firstName: string; lastName: string | null };
-        }>;
-        history?: Array<{
-          id: string;
-          previousStatus: string;
-          newStatus: string;
-          reason?: string | null;
-          createdAt: string;
-        }>;
-      }>(`admin/complaints/${selectedComplaintId}`),
+      apiClient<AdminComplaintItem & { comments: { id: string; authorId: string; content: string; createdAt: string }[] }>(`admin/complaints/${selectedComplaintId}`),
     enabled: !!selectedComplaintId && hasPermission('support.read'),
   });
 
@@ -235,7 +204,7 @@ export default function ComplaintsPage() {
                   <TableHead>Ticket #</TableHead>
                   <TableHead>Subject</TableHead>
                   <TableHead>Property</TableHead>
-                  <TableHead>Resident</TableHead>
+                  <TableHead>Location</TableHead>
                   <TableHead>Urgency</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Logged</TableHead>
@@ -247,13 +216,13 @@ export default function ComplaintsPage() {
                   <TableRow key={c.id}>
                     <TableCell>
                       <span className="font-mono text-xs font-bold text-foreground">
-                        {c.ticketNumber}
+                        {c.id.slice(0, 8)}
                       </span>
                     </TableCell>
 
                     <TableCell>
                       <div className="max-w-xs truncate font-medium text-foreground text-xs">
-                        {c.title}
+                        {c.description}
                       </div>
                     </TableCell>
 
@@ -262,13 +231,7 @@ export default function ComplaintsPage() {
                     </TableCell>
 
                     <TableCell className="text-xs">
-                      {c.resident ? (
-                        <span className="text-foreground">
-                          {c.resident.user.firstName} {c.resident.user.lastName || ''}
-                        </span>
-                      ) : (
-                        <span className="text-muted">—</span>
-                      )}
+                      {c.location || (c.room && `Room ${c.room.roomNumber}`) || '—'}
                     </TableCell>
 
                     <TableCell>
@@ -332,7 +295,7 @@ export default function ComplaintsPage() {
         <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <span>Complaint {complaintDetail?.ticketNumber}</span>
+              <span>Complaint {complaintDetail?.id.slice(0, 8)}</span>
               {complaintDetail && <StatusBadge status={complaintDetail.status} />}
             </DialogTitle>
             <DialogDescription>
@@ -340,7 +303,7 @@ export default function ComplaintsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {isLoadingDetail || !complaintDetail ? (
+          {detailError ? <ErrorPanel error={detailError} onRetry={() => void retryDetail()} /> : isLoadingDetail || !complaintDetail ? (
             <div className="space-y-3 py-4">
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-20 w-full" />
@@ -349,39 +312,16 @@ export default function ComplaintsPage() {
             <div className="space-y-6 py-2 text-xs">
               <div className="p-3 rounded-lg border border-border bg-surface-subtle space-y-1">
                 <h4 className="text-sm font-bold text-foreground">
-                  {complaintDetail.title}
+                  {complaintDetail.category.name}
                 </h4>
                 <p className="text-foreground/90 whitespace-pre-wrap leading-relaxed">
                   {complaintDetail.description}
                 </p>
               </div>
 
-              {/* Resident & Assigned Staff */}
-              <div className="grid grid-cols-2 gap-3 bg-surface p-3 rounded border border-border">
-                <div>
-                  <span className="text-muted block">Resident:</span>
-                  <span className="font-semibold text-foreground">
-                    {complaintDetail.resident
-                      ? `${complaintDetail.resident.user.firstName} ${
-                          complaintDetail.resident.user.lastName || ''
-                        }`
-                      : 'Unknown'}
-                  </span>
-                  <span className="text-[11px] text-muted block">
-                    {complaintDetail.resident?.user.mobile ||
-                      complaintDetail.resident?.user.email}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-muted block">Assigned Staff:</span>
-                  <span className="font-semibold text-foreground">
-                    {complaintDetail.assignedTo
-                      ? `${complaintDetail.assignedTo.firstName} ${
-                          complaintDetail.assignedTo.lastName || ''
-                        }`
-                      : 'Unassigned'}
-                  </span>
-                </div>
+              <div className="grid gap-3 rounded border border-border bg-surface p-3 sm:grid-cols-2">
+                <div><span className="block text-muted">Location</span>{complaintDetail.location || (complaintDetail.room && `Room ${complaintDetail.room.roomNumber}`) || '—'}</div>
+                <div><span className="block text-muted">Assigned staff ID</span><span className="break-all">{complaintDetail.assignedTo || 'Unassigned'}</span></div>
               </div>
 
               {/* Comments stream */}
@@ -396,27 +336,17 @@ export default function ComplaintsPage() {
                     {complaintDetail.comments.map((cm) => (
                       <div
                         key={cm.id}
-                        className={`p-2.5 rounded border text-xs ${
-                          cm.isInternal
-                            ? 'border-warning-border bg-warning-bg/30'
-                            : 'border-border bg-surface'
-                        }`}
+                        className="rounded border border-border bg-surface p-2.5 text-xs"
                       >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-semibold text-foreground">
-                            {cm.user.firstName} {cm.user.lastName || ''}
-                            {cm.isInternal && (
-                              <Badge variant="warning" className="ml-2 text-[9px]">
-                                Internal Note
-                              </Badge>
-                            )}
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <span className="break-all text-muted">{cm.authorId}
                           </span>
                           <span className="text-[10px] text-muted">
                             {formatDateTime(cm.createdAt)}
                           </span>
                         </div>
                         <p className="text-foreground/90 whitespace-pre-wrap">
-                          {cm.comment}
+                          {cm.content}
                         </p>
                       </div>
                     ))}

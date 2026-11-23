@@ -1,12 +1,13 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from './api-client';
+import { ApiError } from './errors';
 import { authSession } from './auth-session';
 import { queryKeys } from './query-client';
 import type { AdminMeResponse, AuthResult, PlatformPermission, PlatformRole } from '@/types/auth';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 
 interface AuthContextType {
   admin: AdminMeResponse | null;
@@ -15,90 +16,98 @@ interface AuthContextType {
   hasPermission: (permission: PlatformPermission) => boolean;
   hasAnyPermission: (permissions: PlatformPermission[]) => boolean;
   role: PlatformRole | null;
-  login: (result: AuthResult) => void;
+  login: (result: AuthResult) => Promise<void>;
+  error: Error | null;
   logout: () => Promise<void>;
   refetchMe: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function readIdentity() {
+  return authSession.isAuthenticated() ? authSession.getUser()?.id ?? null : null;
+}
+
+function subscribeIdentity(notify: () => void) {
+  let previous = readIdentity();
+  return authSession.subscribe(() => {
+    const current = readIdentity();
+    // Reload on an account switch in another tab so no prior query cache survives.
+    if (previous && current && current !== previous) {
+      window.location.reload();
+      return;
+    }
+    previous = current;
+    notify();
+  });
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const pathname = usePathname();
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() =>
-    authSession.isAuthenticated(),
-  );
+  const userId = useSyncExternalStore(subscribeIdentity, readIdentity, () => undefined);
+  useEffect(() => authSession.subscribe((authenticated) => {
+    if (!authenticated) queryClient.clear();
+  }), [queryClient]);
 
-  useEffect(() => {
-    const unsubscribe = authSession.subscribe((authed) => {
-      setIsAuthenticated(authed);
-      if (!authed && !pathname.startsWith('/login')) {
-        queryClient.clear();
-        router.push('/login');
-      }
-    });
-    return unsubscribe;
-  }, [pathname, queryClient, router]);
-
-  const {
-    data: admin,
-    isLoading,
-    refetch: refetchMe,
-  } = useQuery({
-    queryKey: queryKeys.auth.me(),
-    queryFn: async () => {
-      if (!authSession.isAuthenticated()) return null;
-      return apiClient<AdminMeResponse>('admin/me');
-    },
-    enabled: isAuthenticated,
-    staleTime: 1000 * 60 * 5, // 5 minutes
+  const { data: admin, error, isPending, refetch: refetchMe } = useQuery({
+    queryKey: [...queryKeys.auth.me(), userId],
+    queryFn: ({ signal }) => apiClient<AdminMeResponse>('admin/me', { signal }),
+    enabled: !!userId,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
     retry: false,
   });
 
   const hasPermission = (permission: PlatformPermission): boolean => {
     if (!admin) return false;
-    if (admin.role === 'SUPER_ADMIN') return true;
     return admin.permissions.includes(permission);
   };
 
   const hasAnyPermission = (permissions: PlatformPermission[]): boolean => {
     if (!admin) return false;
-    if (admin.role === 'SUPER_ADMIN') return true;
     return permissions.some((p) => admin.permissions.includes(p));
   };
 
-  const login = (result: AuthResult) => {
+  const login = async (result: AuthResult) => {
+    const headers = { Authorization: `Bearer ${result.tokens.accessToken}` };
+    const verified = await apiClient<AdminMeResponse>('admin/me', { skipAuth: true, headers }).catch((error) => {
+      if (error instanceof ApiError && error.status === 403) {
+        void apiClient('auth/logout', { method: 'POST', skipAuth: true, headers, body: {
+          refreshToken: result.tokens.refreshToken,
+        } }).catch(() => undefined);
+      }
+      throw error;
+    });
+    queryClient.clear();
+    queryClient.setQueryData([...queryKeys.auth.me(), result.user.id], verified);
     authSession.setSession(result.user, result.tokens);
-    setIsAuthenticated(true);
-    queryClient.invalidateQueries({ queryKey: queryKeys.auth.me() });
-    router.push('/');
+    router.replace('/');
   };
 
   const logout = async () => {
     const refreshToken = authSession.getRefreshToken();
-    if (refreshToken) {
-      try {
-        await apiClient('auth/logout', {
-          method: 'POST',
-          body: { refreshToken },
-        });
-      } catch {
-        // Silently continue local logout
-      }
-    }
+    const accessToken = authSession.getAccessToken();
     authSession.clearSession();
-    setIsAuthenticated(false);
     queryClient.clear();
-    router.push('/login');
+    router.replace('/login');
+    if (refreshToken && accessToken) {
+      await apiClient('auth/logout', {
+        method: 'POST', skipAuth: true,
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body: { refreshToken },
+      }).catch(() => undefined);
+    }
   };
 
   return (
     <AuthContext.Provider
       value={{
         admin: admin ?? null,
-        isLoading,
-        isAuthenticated,
+        isLoading: userId === undefined || (!!userId && isPending),
+        isAuthenticated: !!userId,
+        error,
         hasPermission,
         hasAnyPermission,
         role: admin?.role ?? null,

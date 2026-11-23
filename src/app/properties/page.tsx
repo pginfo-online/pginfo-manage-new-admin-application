@@ -39,7 +39,6 @@ import {
   Settings2,
   RefreshCw,
   AlertTriangle,
-  Building,
 } from 'lucide-react';
 import type { PaginatedResponse } from '@/types/api';
 import type { AdminPropertyItem, PropertyStatus } from '@/types/models';
@@ -69,15 +68,16 @@ export default function PropertiesPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.properties.list(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminPropertyItem>>('admin/properties', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('properties.read'),
   });
 
   // Property detail query
-  const { data: propDetail, isLoading: isLoadingDetail } = useQuery({
+  const { data: propDetail, isLoading: isLoadingDetail, error: detailError, refetch: retryDetail } = useQuery({
     queryKey: queryKeys.properties.detail(selectedPropertyId || ''),
     queryFn: () =>
       apiClient<{
@@ -91,13 +91,7 @@ export default function PropertiesPage() {
         state: string;
         pincode: string;
         organization: { id: string; name: string };
-        rooms: Array<{
-          id: string;
-          roomNumber: string;
-          floor: number;
-          status: string;
-          _count: { beds: number };
-        }>;
+        _count: { rooms: number };
       }>(`admin/properties/${selectedPropertyId}`),
     enabled: !!selectedPropertyId && hasPermission('properties.read'),
   });
@@ -211,9 +205,8 @@ export default function PropertiesPage() {
             >
               <option value="all">All Statuses</option>
               <option value="ACTIVE">ACTIVE</option>
-              <option value="DRAFT">DRAFT</option>
               <option value="INACTIVE">INACTIVE</option>
-              <option value="MAINTENANCE">MAINTENANCE</option>
+              <option value="UNDER_MAINTENANCE">UNDER MAINTENANCE</option>
               <option value="ARCHIVED">ARCHIVED</option>
             </select>
           </div>
@@ -269,7 +262,7 @@ export default function PropertiesPage() {
                             {prop.name}
                           </span>
                           <span className="text-[10px] text-muted font-mono">
-                            /{prop.slug}
+                            {prop.city}
                           </span>
                         </div>
                       </div>
@@ -296,7 +289,7 @@ export default function PropertiesPage() {
                       </span>{' '}
                       rooms ·{' '}
                       <span className="font-semibold text-foreground">
-                        {prop._count.beds}
+                        {prop._count.residents}
                       </span>{' '}
                       beds
                     </TableCell>
@@ -371,7 +364,7 @@ export default function PropertiesPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {isLoadingDetail || !propDetail ? (
+          {detailError ? <ErrorPanel error={detailError} onRetry={() => void retryDetail()} /> : isLoadingDetail || !propDetail ? (
             <div className="space-y-3 py-4">
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-24 w-full" />
@@ -398,7 +391,7 @@ export default function PropertiesPage() {
                 <div>
                   <span className="text-muted block">Total Rooms:</span>
                   <span className="font-semibold text-foreground">
-                    {propDetail.rooms.length}
+                    {propDetail._count.rooms}
                   </span>
                 </div>
               </div>
@@ -411,31 +404,6 @@ export default function PropertiesPage() {
                 </p>
               </div>
 
-              {/* Rooms list */}
-              <div>
-                <h4 className="font-semibold text-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                  <Building className="h-4 w-4 text-brand-gold" />
-                  Rooms Registered ({propDetail.rooms.length})
-                </h4>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {propDetail.rooms.map((room) => (
-                    <div
-                      key={room.id}
-                      className="p-2.5 rounded border border-border bg-surface flex flex-col justify-between"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-foreground">
-                          Room {room.roomNumber}
-                        </span>
-                        <StatusBadge status={room.status} />
-                      </div>
-                      <span className="text-[11px] text-muted mt-1">
-                        Floor {room.floor} · {room._count.beds} beds
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
             </div>
           )}
         </DialogContent>
@@ -478,9 +446,8 @@ export default function PropertiesPage() {
                   className="w-full h-9 rounded-md border border-border bg-surface px-3 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-brand-gold"
                 >
                   <option value="ACTIVE">ACTIVE</option>
-                  <option value="DRAFT">DRAFT</option>
-                  <option value="INACTIVE">INACTIVE</option>
-                  <option value="MAINTENANCE">MAINTENANCE</option>
+                      <option value="INACTIVE">INACTIVE</option>
+                  <option value="UNDER_MAINTENANCE">UNDER MAINTENANCE</option>
                   <option value="ARCHIVED">ARCHIVED (Requires zero active residents)</option>
                 </select>
               </div>

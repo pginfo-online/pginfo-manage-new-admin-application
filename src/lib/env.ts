@@ -3,8 +3,8 @@ import { z } from 'zod';
 const envSchema = z.object({
   NEXT_PUBLIC_API_URL: z
     .string()
-    .url('NEXT_PUBLIC_API_URL must be a valid URL')
-    .default('http://localhost:3000/api/v1'),
+    .refine((value) => value === '/api/v1' || /^https?:\/\//.test(value) && URL.canParse(value), 'Expected an HTTP API URL or /api/v1')
+    .default('/api/v1'),
   NEXT_PUBLIC_APP_ENV: z
     .enum(['development', 'production', 'test'])
     .default('development'),
@@ -19,7 +19,7 @@ function validateEnv() {
   if (!result.success) {
     console.error('Invalid environment variables:', result.error.format());
     return {
-      NEXT_PUBLIC_API_URL: 'http://localhost:3000/api/v1',
+      NEXT_PUBLIC_API_URL: '/api/v1',
       NEXT_PUBLIC_APP_ENV: 'development' as const,
     };
   }

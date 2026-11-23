@@ -89,7 +89,7 @@ export const queryKeys = {
     pending: (organizationId?: string) =>
       ['admin', 'finance', 'pending', organizationId] as const,
     payoutAccounts: (params?: Record<string, unknown>) =>
-      ['admin', 'finance', 'payout-accounts', params] as const,
+      [...['admin', 'finance', 'payout-accounts'], ...(params ? [params] : [])] as const,
   },
   reports: {
     portfolio: (params?: Record<string, unknown>) =>
@@ -99,9 +99,9 @@ export const queryKeys = {
     auditLogs: (params?: Record<string, unknown>) =>
       ['admin', 'governance', 'audit-logs', params] as const,
     cases: (params?: Record<string, unknown>) =>
-      ['admin', 'governance', 'cases', params] as const,
+      [...['admin', 'governance', 'cases'], ...(params ? [params] : [])] as const,
     settings: (params?: Record<string, unknown>) =>
-      ['admin', 'governance', 'settings', params] as const,
+      [...['admin', 'governance', 'settings'], ...(params ? [params] : [])] as const,
   },
 };
 

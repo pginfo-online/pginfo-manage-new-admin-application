@@ -14,7 +14,7 @@ import { ShieldCheck, Lock, Mail, AlertCircle } from 'lucide-react';
 import type { AuthResult } from '@/types/auth';
 
 const loginFormSchema = z.object({
-  email: z.string().email('Please enter a valid administrative email address'),
+  email: z.string().trim().email('Please enter a valid administrative email address'),
   password: z.string().min(1, 'Password is required'),
 });
 
@@ -45,7 +45,7 @@ export default function LoginPage() {
         skipAuth: true,
       });
 
-      login(result);
+      await login(result);
       toast.success(
         'Authentication Successful',
         `Welcome back, ${result.user.firstName || 'Administrator'}`,

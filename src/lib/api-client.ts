@@ -9,65 +9,72 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   skipAuth?: boolean;
 }
 
-let isRefreshing = false;
-let refreshQueue: Array<(token: string | null) => void> = [];
+let refreshInFlight: Promise<string | null> | undefined;
 
-async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = authSession.getRefreshToken();
-  if (!refreshToken) {
-    authSession.clearSession();
-    return null;
-  }
+async function refreshAccessToken(previous: string, userId: string | undefined): Promise<string | null> {
+  const rotate = async () => {
+    const token = authSession.getAccessToken();
+    if (!token || authSession.getUser()?.id !== userId) return null;
+    if (token !== previous) return token;
 
-  if (isRefreshing) {
-    return new Promise((resolve) => {
-      refreshQueue.push(resolve);
-    });
-  }
+    const refreshToken = authSession.getRefreshToken();
+    if (!refreshToken) {
+      authSession.clearSession();
+      return null;
+    }
 
-  isRefreshing = true;
-
-  try {
-    const res = await fetch(`${env.NEXT_PUBLIC_API_URL}/auth/refresh`, {
+    const response = await fetchRequest(`${baseUrl()}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),
     });
-
-    if (!res.ok) {
+    const unchanged = () => authSession.getAccessToken() === previous &&
+      authSession.getRefreshToken() === refreshToken && authSession.getUser()?.id === userId;
+    if (!unchanged()) return null;
+    if (response.status === 401) {
       authSession.clearSession();
-      refreshQueue.forEach((cb) => cb(null));
-      refreshQueue = [];
       return null;
     }
+    if (!response.ok) throw await responseError(response);
 
-    const data = await res.json();
-    const newAccessToken = data.accessToken || data.tokens?.accessToken;
-    const newRefreshToken = data.refreshToken || data.tokens?.refreshToken || refreshToken;
-
-    if (newAccessToken) {
-      authSession.setTokens({
-        accessToken: newAccessToken,
-        refreshToken: newRefreshToken,
-        expiresIn: data.expiresIn || data.tokens?.expiresIn,
-      });
-      refreshQueue.forEach((cb) => cb(newAccessToken));
-      refreshQueue = [];
-      return newAccessToken;
+    const data = await response.json();
+    const tokens = data.tokens ?? data;
+    if (typeof tokens.accessToken !== 'string' || typeof tokens.refreshToken !== 'string') {
+      throw new ApiError({ status: 502, message: 'Invalid session refresh response.' });
     }
+    if (!unchanged()) return null;
+    authSession.setTokens(tokens);
+    return tokens.accessToken;
+  };
 
-    authSession.clearSession();
-    refreshQueue.forEach((cb) => cb(null));
-    refreshQueue = [];
-    return null;
-  } catch {
-    authSession.clearSession();
-    refreshQueue.forEach((cb) => cb(null));
-    refreshQueue = [];
-    return null;
-  } finally {
-    isRefreshing = false;
+  if (!refreshInFlight) {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    const refresh = locks ? locks.request('pginfo-admin-refresh', rotate) : rotate();
+    refreshInFlight = refresh.finally(() => { refreshInFlight = undefined; });
   }
+  return refreshInFlight;
+}
+
+const baseUrl = () => env.NEXT_PUBLIC_API_URL.replace(/\/+$/, '');
+
+async function fetchRequest(url: string, init: RequestInit) {
+  const timeout = AbortSignal.timeout(30_000);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  try {
+    return await fetch(url, { ...init, signal, cache: 'no-store' });
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    if (timeout.aborted) throw new ApiError({ status: 0, message: 'The API request timed out.', isTimeout: true });
+    throw ApiError.fromNetwork(error);
+  }
+}
+
+async function responseError(response: Response) {
+  const problem = await response.json().catch(() => undefined) as ProblemDetail | undefined;
+  if (problem && (problem.title || problem.detail)) {
+    return ApiError.fromProblemDetail({ ...problem, status: response.status });
+  }
+  return new ApiError({ message: `Request failed with HTTP status ${response.status}`, status: response.status });
 }
 
 function buildQueryString(params?: Record<string, unknown>): string {
@@ -89,107 +96,40 @@ function buildQueryString(params?: Record<string, unknown>): string {
   return qs ? `?${qs}` : '';
 }
 
-export async function apiClient<T>(
-  endpoint: string,
-  options: RequestOptions = {},
-): Promise<T> {
+async function request(endpoint: string, options: RequestOptions = {}) {
   const { params, body, skipAuth = false, headers: customHeaders, ...rest } = options;
-  const baseUrl = env.NEXT_PUBLIC_API_URL.replace(/\/+$/, '');
   const cleanEndpoint = endpoint.replace(/^\/+/, '');
-  const url = `${baseUrl}/${cleanEndpoint}${buildQueryString(params)}`;
-
+  const url = `${baseUrl()}/${cleanEndpoint}${buildQueryString(params)}`;
   const headers = new Headers(customHeaders);
-  headers.set('Accept', 'application/json');
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+  if (body !== undefined && !(body instanceof FormData)) headers.set('Content-Type', 'application/json');
+  const token = !skipAuth ? authSession.getAccessToken() : null;
+  const userId = authSession.getUser()?.id;
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const init = {
+    ...rest, headers, body: body instanceof FormData ? body : JSON.stringify(body),
+  };
 
-  if (body !== undefined && !(body instanceof FormData)) {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  if (!skipAuth) {
-    const token = authSession.getAccessToken();
-    if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
+  let response = await fetchRequest(url, init);
+  if (response.status === 401 && token && !cleanEndpoint.startsWith('auth/')) {
+    const next = await refreshAccessToken(token, userId);
+    if (next && next === authSession.getAccessToken() && userId === authSession.getUser()?.id && !rest.signal?.aborted) {
+      headers.set('Authorization', `Bearer ${next}`);
+      response = await fetchRequest(url, init);
+      if (response.status === 401 && next === authSession.getAccessToken()) authSession.clearSession();
     }
   }
+  if (!response.ok) throw await responseError(response);
+  return response;
+}
 
-  let response: Response;
+export async function apiClient<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  const response = await request(endpoint, options);
+  if (response.status === 204) return undefined as T;
   try {
-    response = await fetch(url, {
-      ...rest,
-      headers,
-      body:
-        body === undefined
-          ? undefined
-          : body instanceof FormData
-            ? body
-            : JSON.stringify(body),
-    });
-  } catch (err) {
-    throw ApiError.fromNetwork(err);
-  }
-
-  // Handle 401 Unauthorized token refresh
-  if (response.status === 401 && !skipAuth && !cleanEndpoint.startsWith('auth/')) {
-    const newToken = await refreshAccessToken();
-    if (newToken) {
-      headers.set('Authorization', `Bearer ${newToken}`);
-      try {
-        response = await fetch(url, {
-          ...rest,
-          headers,
-          body:
-            body === undefined
-              ? undefined
-              : body instanceof FormData
-                ? body
-                : JSON.stringify(body),
-        });
-      } catch (retryErr) {
-        throw ApiError.fromNetwork(retryErr);
-      }
-    } else {
-      throw new ApiError({
-        message: 'Your session has expired. Please sign in again.',
-        status: 401,
-        code: 'UNAUTHORIZED',
-      });
-    }
-  }
-
-  if (!response.ok) {
-    let problem: ProblemDetail | undefined;
-    try {
-      const text = await response.text();
-      if (text) {
-        problem = JSON.parse(text) as ProblemDetail;
-      }
-    } catch {
-      // Body not JSON
-    }
-
-    if (problem && (problem.status || problem.title || problem.detail)) {
-      throw ApiError.fromProblemDetail({
-        ...problem,
-        status: problem.status ?? response.status,
-      });
-    }
-
-    throw new ApiError({
-      message: `Request failed with HTTP status ${response.status}`,
-      status: response.status,
-      code: `HTTP_${response.status}`,
-    });
-  }
-
-  if (response.status === 204) {
-    return undefined as unknown as T;
-  }
-
-  try {
-    const json = await response.json();
-    return json as T;
+    return await response.json() as T;
   } catch {
-    return undefined as unknown as T;
+    throw new ApiError({ message: 'The API returned an invalid response.', status: 502 });
   }
 }
 
@@ -198,45 +138,18 @@ export async function downloadCsv(
   params?: Record<string, unknown>,
   defaultFilename = 'report.csv',
 ): Promise<void> {
-  const baseUrl = env.NEXT_PUBLIC_API_URL.replace(/\/+$/, '');
-  const cleanEndpoint = endpoint.replace(/^\/+/, '');
-  const url = `${baseUrl}/${cleanEndpoint}${buildQueryString(params)}`;
-
-  const headers = new Headers();
-  const token = authSession.getAccessToken();
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
+  const response = await request(endpoint, { params, headers: { Accept: 'text/csv' } });
+  if (!response.headers.get('Content-Type')?.toLowerCase().startsWith('text/csv')) {
+    throw new ApiError({ status: 502, message: 'The API did not return a CSV file.' });
   }
-
-  const response = await fetch(url, { headers });
-  if (!response.ok) {
-    let errorDetail = 'CSV export failed';
-    try {
-      const err = await response.json();
-      errorDetail = err.detail || err.message || errorDetail;
-    } catch {
-      // Ignored
-    }
-    throw new ApiError({ message: errorDetail, status: response.status });
-  }
-
-  let filename = defaultFilename;
   const disposition = response.headers.get('Content-Disposition');
-  if (disposition && disposition.includes('filename=')) {
-    const match = disposition.match(/filename="?([^";]+)"?/);
-    if (match && match[1]) {
-      filename = match[1];
-    }
-  }
-
-  const blob = await response.blob();
-  const blobUrl = window.URL.createObjectURL(blob);
+  const filename = disposition?.match(/filename="?([^";]+)"?/)?.[1] ?? defaultFilename;
+  const blobUrl = URL.createObjectURL(await response.blob());
   const anchor = document.createElement('a');
   anchor.href = blobUrl;
   anchor.download = filename;
   document.body.appendChild(anchor);
   anchor.click();
-  document.body.removeChild(anchor);
-  window.URL.revokeObjectURL(blobUrl);
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
-

@@ -67,15 +67,16 @@ export default function UsersPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.users.list(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminUserListItem>>('admin/users', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('users.read'),
   });
 
   // User details query
-  const { data: userDetail, isLoading: isLoadingDetail } = useQuery({
+  const { data: userDetail, isLoading: isLoadingDetail, error: detailError, refetch: retryDetail } = useQuery({
     queryKey: queryKeys.users.detail(selectedUserId || ''),
     queryFn: () =>
       apiClient<AdminUserDetail>(`admin/users/${selectedUserId}`),
@@ -352,7 +353,7 @@ export default function UsersPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {isLoadingDetail || !userDetail ? (
+          {detailError ? <ErrorPanel error={detailError} onRetry={() => void retryDetail()} /> : isLoadingDetail || !userDetail ? (
             <div className="space-y-3 py-4">
               <Skeleton className="h-6 w-1/2" />
               <Skeleton className="h-20 w-full" />

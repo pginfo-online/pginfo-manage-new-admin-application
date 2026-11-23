@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-client';
 import { useAuth } from '@/lib/auth-context';
@@ -48,6 +49,14 @@ import type {
 } from '@/types/models';
 
 export default function CasesPage() {
+  return <Suspense fallback={<Skeleton className="h-48" />}><Cases /></Suspense>;
+}
+
+function Cases() {
+  const params = useSearchParams();
+  const targetId = params.get('targetId')?.slice(0, 100) ?? '';
+  const targetType = params.get('targetType')?.slice(0, 100) ?? '';
+  const requestKey = useRef<string | undefined>(undefined);
   const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
 
@@ -59,7 +68,7 @@ export default function CasesPage() {
   const [statusFilter, setStatusFilter] = useState<AdminCaseStatus | 'all'>('all');
 
   // Modals
-  const [isCreating, setIsCreating] = useState(false);
+  const [isCreating, setIsCreating] = useState(() => !!targetId && hasPermission('support.write'));
   const [editingCase, setEditingCase] = useState<AdminCaseItem | null>(null);
 
   // Form states - Create Case
@@ -67,8 +76,8 @@ export default function CasesPage() {
   const [newPriority, setNewPriority] = useState<AdminCasePriority>('MEDIUM');
   const [newTitle, setNewTitle] = useState('');
   const [newDescription, setNewDescription] = useState('');
-  const [newTargetType, setNewTargetType] = useState('');
-  const [newTargetId, setNewTargetId] = useState('');
+  const [newTargetType, setNewTargetType] = useState(targetType);
+  const [newTargetId, setNewTargetId] = useState(targetId);
   const [createError, setCreateError] = useState<string | null>(null);
 
   // Form states - Update Case
@@ -88,8 +97,9 @@ export default function CasesPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.governance.cases(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminCaseItem>>('admin/cases', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('support.read'),
@@ -114,6 +124,7 @@ export default function CasesPage() {
     onSuccess: () => {
       toast.success('Investigation Case Created', 'Case opened and queued for review.');
       queryClient.invalidateQueries({ queryKey: queryKeys.governance.cases() });
+      requestKey.current = undefined;
       setIsCreating(false);
       setNewTitle('');
       setNewDescription('');
@@ -175,7 +186,8 @@ export default function CasesPage() {
       setCreateError('Title must be at least 3 characters');
       return;
     }
-    const idempotencyKey = `case-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    if (createMutation.isPending) return;
+    requestKey.current ??= crypto.randomUUID();
     createMutation.mutate({
       type: newType,
       priority: newPriority,
@@ -183,7 +195,7 @@ export default function CasesPage() {
       description: newDescription.trim() || undefined,
       targetType: newTargetType.trim() || undefined,
       targetId: newTargetId.trim() || undefined,
-      idempotencyKey,
+      idempotencyKey: requestKey.current,
     });
   };
 
@@ -449,7 +461,7 @@ export default function CasesPage() {
       </Card>
 
       {/* Create Case Modal */}
-      <Dialog open={isCreating} onOpenChange={setIsCreating}>
+      <Dialog open={isCreating} onOpenChange={(open) => { if (!createMutation.isPending) { if (!open) requestKey.current = undefined; setIsCreating(open); } }}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Open Administrative Investigation Case</DialogTitle>

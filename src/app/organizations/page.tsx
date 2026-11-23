@@ -38,7 +38,6 @@ import {
   CheckCircle,
   Ban,
   RefreshCw,
-  Home,
   Users,
 } from 'lucide-react';
 import type { PaginatedResponse } from '@/types/api';
@@ -66,15 +65,16 @@ export default function OrganizationsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.organizations.list(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminOrganizationItem>>('admin/organizations', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('organizations.read'),
   });
 
   // Detailed organization query
-  const { data: orgDetail, isLoading: isLoadingDetail } = useQuery({
+  const { data: orgDetail, isLoading: isLoadingDetail, error: detailError, refetch: retryDetail } = useQuery({
     queryKey: queryKeys.organizations.detail(selectedOrgId || ''),
     queryFn: () =>
       apiClient<{
@@ -89,13 +89,7 @@ export default function OrganizationsPage() {
           isActive: boolean;
           user: { id: string; email: string; firstName: string; lastName: string | null };
         }>;
-        properties: Array<{
-          id: string;
-          name: string;
-          status: string;
-          city: string;
-          _count: { rooms: number; beds: number };
-        }>;
+        _count: { properties: number; members: number };
         payoutAccounts?: Array<{
           id: string;
           businessName: string;
@@ -346,7 +340,7 @@ export default function OrganizationsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {isLoadingDetail || !orgDetail ? (
+          {detailError ? <ErrorPanel error={detailError} onRetry={() => void retryDetail()} /> : isLoadingDetail || !orgDetail ? (
             <div className="space-y-3 py-4">
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-32 w-full" />
@@ -367,51 +361,22 @@ export default function OrganizationsPage() {
                 <div>
                   <span className="text-muted block">Properties:</span>
                   <span className="font-semibold text-foreground">
-                    {orgDetail.properties.length}
+                    {orgDetail._count.properties}
                   </span>
                 </div>
                 <div>
                   <span className="text-muted block">Members:</span>
                   <span className="font-semibold text-foreground">
-                    {orgDetail.members.length}
+                    {orgDetail._count.members}
                   </span>
                 </div>
-              </div>
-
-              {/* Properties list */}
-              <div>
-                <h4 className="font-semibold text-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                  <Home className="h-4 w-4 text-brand-gold" />
-                  Managed Properties ({orgDetail.properties.length})
-                </h4>
-                {orgDetail.properties.length === 0 ? (
-                  <p className="text-muted italic">No properties registered.</p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {orgDetail.properties.map((p) => (
-                      <div
-                        key={p.id}
-                        className="p-3 rounded border border-border bg-surface flex flex-col justify-between"
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-medium text-foreground">{p.name}</span>
-                          <StatusBadge status={p.status} />
-                        </div>
-                        <span className="text-muted text-[11px]">{p.city}</span>
-                        <div className="text-[11px] text-muted mt-2">
-                          {p._count.rooms} rooms · {p._count.beds} beds
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
 
               {/* Members list */}
               <div>
                 <h4 className="font-semibold text-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Users className="h-4 w-4 text-brand-gold" />
-                  Team Members ({orgDetail.members.length})
+                  Organization Owners and Admins ({orgDetail.members.length})
                 </h4>
                 <div className="space-y-1.5">
                   {orgDetail.members.map((m) => (

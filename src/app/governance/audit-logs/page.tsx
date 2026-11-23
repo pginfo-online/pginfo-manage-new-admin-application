@@ -52,8 +52,9 @@ export default function AuditLogsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.governance.auditLogs(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AuditLogItem>>('admin/audit-logs', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('audit.read'),

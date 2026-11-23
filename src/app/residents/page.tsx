@@ -43,8 +43,9 @@ export default function ResidentsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.residents.list(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminResidentItem>>('admin/residents', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('residents.read'),
@@ -165,10 +166,10 @@ export default function ResidentsPage() {
                     <TableCell>
                       <div className="flex flex-col">
                         <span className="font-semibold text-foreground">
-                          {res.user.firstName} {res.user.lastName || ''}
+                          {res.firstName} {res.lastName || ''}
                         </span>
                         <span className="text-xs text-muted font-mono">
-                          {res.user.mobile || res.user.email}
+                          {res.mobile || res.email}
                         </span>
                       </div>
                     </TableCell>
@@ -178,20 +179,20 @@ export default function ResidentsPage() {
                         {res.property.name}
                       </span>
                       <span className="text-muted block">
-                        Room {res.room.roomNumber} · Bed {res.bed.bedNumber}
+                        {[res.room && `Room ${res.room.roomNumber}`, res.bed && `Bed ${res.bed.bedNumber}`].filter(Boolean).join(" · ") || "Unassigned"}
                       </span>
                     </TableCell>
 
                     <TableCell className="text-xs font-semibold text-foreground">
-                      {formatPaise(res.rentPaise)}
+                      {formatPaise(res.monthlyRent)}
                     </TableCell>
 
                     <TableCell className="text-xs text-muted">
-                      {formatPaise(res.depositPaise)}
+                      {formatPaise(res.securityDeposit)}
                     </TableCell>
 
                     <TableCell className="text-xs text-muted">
-                      {formatDate(res.moveInDate)}
+                      {formatDate(res.moveInDate ?? res.joiningDate)}
                     </TableCell>
 
                     <TableCell className="text-xs text-muted">

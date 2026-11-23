@@ -39,22 +39,25 @@ import type { AdminPendingWorkQueue } from '@/types/models';
 
 export default function PendingFinancePage() {
   const { hasPermission } = useAuth();
-  const [activeTab, setActiveTab] = useState<'disputed' | 'pending' | 'invoices'>('disputed');
+  const [activeTab, setActiveTab] = useState<'disputed' | 'pending' | 'invoices' | 'payouts'>('disputed');
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.finance.pending(),
-    queryFn: () => apiClient<AdminPendingWorkQueue>('admin/finance/pending'),
+    queryFn: ({ signal }) => apiClient<AdminPendingWorkQueue>('admin/finance/pending', { signal }),
     enabled: hasPermission('finance.read'),
-    refetchInterval: 15000, // 15s refresh for operational queue
+    refetchInterval: 30000,
   });
 
   if (!hasPermission('finance.read')) {
     return <ForbiddenState requiredPermission="finance.read" />;
   }
 
-  const disputedCount = data?.disputedPayments.length || 0;
-  const pendingCount = data?.pendingPayments.length || 0;
-  const unpaidCount = data?.unpaidInvoices.length || 0;
+  const disputedPayments = data?.payments.filter((payment) => payment.status === 'DISPUTED') ?? [];
+  const pendingPayments = data?.payments.filter((payment) => payment.status === 'PENDING') ?? [];
+  const invoices = data?.invoices ?? [];
+  const disputedCount = disputedPayments.length;
+  const pendingCount = pendingPayments.length;
+  const unpaidCount = invoices.length;
 
   return (
     <div className="space-y-4">
@@ -88,13 +91,14 @@ export default function PendingFinancePage() {
         </div>
       </div>
 
+      {data?.summary.truncated && <p role="status" className="text-sm text-muted">Showing the oldest items in each queue. Use the finance register to browse additional records.</p>}
       {error && <ErrorPanel error={error} onRetry={() => refetch()} />}
 
       <Tabs
         value={activeTab}
-        onValueChange={(val) => setActiveTab(val as 'disputed' | 'pending' | 'invoices')}
+        onValueChange={(val) => setActiveTab(val as 'disputed' | 'pending' | 'invoices' | 'payouts')}
       >
-        <TabsList className="bg-surface border border-border">
+        <TabsList className="h-auto max-w-full flex-wrap border border-border bg-surface">
           <TabsTrigger value="disputed" className="gap-2 text-xs">
             <AlertTriangle className="h-3.5 w-3.5 text-error-text" />
             Disputed Payments ({disputedCount})
@@ -107,6 +111,7 @@ export default function PendingFinancePage() {
             <Receipt className="h-3.5 w-3.5 text-blue-500" />
             Unpaid Invoices ({unpaidCount})
           </TabsTrigger>
+          <TabsTrigger value="payouts">Payout accounts ({data?.payoutAccounts.length ?? 0})</TabsTrigger>
         </TabsList>
 
         {/* DISPUTED PAYMENTS */}
@@ -139,7 +144,7 @@ export default function PendingFinancePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data?.disputedPayments.map((p) => (
+                  {disputedPayments.map((p) => (
                     <TableRow key={p.id}>
                       <TableCell className="font-bold text-error-text text-sm">
                         {formatPaise(p.amount)}
@@ -147,17 +152,17 @@ export default function PendingFinancePage() {
                       <TableCell className="text-xs">
                         <span className="font-medium text-foreground">
                           {p.resident
-                            ? `${p.resident.user.firstName} ${p.resident.user.lastName || ''}`
+                            ? `${p.resident.firstName} ${p.resident.lastName || ''}`
                             : 'Unknown'}
                         </span>
                       </TableCell>
                       <TableCell className="text-xs">
-                        {p.organization.name}
+                        {p.organizationId}
                       </TableCell>
-                      <TableCell className="text-xs font-mono">{p.paymentMode}</TableCell>
-                      <TableCell className="text-xs font-mono">{p.referenceNumber || '—'}</TableCell>
+                      <TableCell className="text-xs font-mono">{p.mode}</TableCell>
+                      <TableCell className="text-xs font-mono">{p.reference || '—'}</TableCell>
                       <TableCell className="text-xs text-muted">
-                        {formatDate(p.collectionDate)}
+                        {formatDate(p.createdAt)}
                       </TableCell>
                       <TableCell className="text-right">
                         <Link href={`/governance/cases?targetType=Payment&targetId=${p.id}`}>
@@ -201,21 +206,21 @@ export default function PendingFinancePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data?.pendingPayments.map((p) => (
+                  {pendingPayments.map((p) => (
                     <TableRow key={p.id}>
                       <TableCell className="font-semibold text-foreground">
                         {formatPaise(p.amount)}
                       </TableCell>
                       <TableCell className="text-xs">
                         {p.resident
-                          ? `${p.resident.user.firstName} ${p.resident.user.lastName || ''}`
+                          ? `${p.resident.firstName} ${p.resident.lastName || ''}`
                           : 'Unknown'}
                       </TableCell>
-                      <TableCell className="text-xs">{p.organization.name}</TableCell>
-                      <TableCell className="text-xs font-mono">{p.paymentMode}</TableCell>
-                      <TableCell className="text-xs font-mono">{p.referenceNumber || '—'}</TableCell>
+                      <TableCell className="text-xs">{p.organizationId}</TableCell>
+                      <TableCell className="text-xs font-mono">{p.mode}</TableCell>
+                      <TableCell className="text-xs font-mono">{p.reference || '—'}</TableCell>
                       <TableCell className="text-xs text-muted">
-                        {formatDate(p.collectionDate)}
+                        {formatDate(p.createdAt)}
                       </TableCell>
                       <TableCell>
                         <StatusBadge status={p.status} />
@@ -254,12 +259,12 @@ export default function PendingFinancePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data?.unpaidInvoices.map((inv) => (
+                  {invoices.map((inv) => (
                     <TableRow key={inv.id}>
                       <TableCell className="font-mono text-xs font-bold text-foreground">
                         {inv.invoiceNumber}
                       </TableCell>
-                      <TableCell className="text-xs">{inv.organization.name}</TableCell>
+                      <TableCell className="text-xs">{inv.organizationId}</TableCell>
                       <TableCell className="text-xs font-semibold text-foreground">
                         {formatPaise(inv.amount)}
                       </TableCell>
@@ -277,6 +282,16 @@ export default function PendingFinancePage() {
                 </TableBody>
               </Table>
             )}
+          </Card>
+        </TabsContent>
+        <TabsContent value="payouts">
+          <Card className="space-y-3 p-4">
+            {isLoading ? <Skeleton className="h-20" /> : data?.payoutAccounts.length ?
+              data.payoutAccounts.map((account) => <div className="flex flex-wrap items-center gap-3 border-b border-border py-3 last:border-0" key={account.id}>
+                <div className="flex-1"><strong>{account.businessName}</strong><p className="text-xs text-muted">{account.accountNumberMasked}</p></div>
+                <StatusBadge status={account.status} /><StatusBadge status={account.kycStatus} />
+              </div>) : <p className="text-sm text-muted">No payout accounts awaiting review.</p>}
+            {hasPermission('banks.read') && <Link className="text-sm underline" href="/finance/payout-accounts">Open payout accounts</Link>}
           </Card>
         </TabsContent>
       </Tabs>

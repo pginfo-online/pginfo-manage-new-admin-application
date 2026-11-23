@@ -71,8 +71,9 @@ export default function PlatformSettingsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.governance.settings(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<PlatformSettingItem>>('admin/settings', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('settings.read'),

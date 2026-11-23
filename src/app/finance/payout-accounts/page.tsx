@@ -106,6 +106,8 @@ export default function PayoutAccountsPage() {
       queryClient.invalidateQueries({
         queryKey: queryKeys.finance.payoutAccounts(),
       });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'finance', 'pending'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
       setReviewingAccount(null);
       setReviewReason('');
       setReviewError(null);

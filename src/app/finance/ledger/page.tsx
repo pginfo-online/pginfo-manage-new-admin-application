@@ -41,8 +41,9 @@ export default function PlatformLedgerPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.finance.ledger(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminLedgerItem>>('admin/finance/ledger', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('finance.read'),
@@ -88,7 +89,7 @@ export default function PlatformLedgerPage() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted" />
             <Input
-              placeholder="Search by invoice number or organization..."
+              placeholder="Search by invoice number or provider reference..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               className="pl-9 h-9 text-xs"
@@ -126,7 +127,7 @@ export default function PlatformLedgerPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Invoice #</TableHead>
-                  <TableHead>Organization</TableHead>
+                  <TableHead>Property</TableHead>
                   <TableHead>Gross Rent</TableHead>
                   <TableHead>Platform Fee</TableHead>
                   <TableHead>Owner Transfer</TableHead>
@@ -145,7 +146,7 @@ export default function PlatformLedgerPage() {
 
                     <TableCell className="text-xs">
                       <span className="font-medium text-foreground">
-                        {item.organization.name}
+                        {item.property?.name ?? item.organizationId}
                       </span>
                     </TableCell>
 

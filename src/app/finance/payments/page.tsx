@@ -54,37 +54,18 @@ export default function PaymentsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.finance.payments(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminPaymentItem>>('admin/finance/payments', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('finance.read'),
   });
 
-  const { data: paymentDetail, isLoading: isLoadingDetail } = useQuery({
+  const { data: paymentDetail, isLoading: isLoadingDetail, error: detailError, refetch: retryDetail } = useQuery({
     queryKey: queryKeys.finance.payment(selectedPaymentId || ''),
     queryFn: () =>
-      apiClient<{
-        id: string;
-        amount: number;
-        status: PaymentStatus;
-        paymentMode: PaymentMode;
-        collectionDate: string;
-        referenceNumber: string | null;
-        createdAt: string;
-        organization: { id: string; name: string };
-        property: { id: string; name: string };
-        resident?: {
-          id: string;
-          user: { firstName: string; lastName: string | null; email: string; mobile: string | null };
-        } | null;
-        billingRecord?: {
-          id: string;
-          billingMonth: number;
-          billingYear: number;
-          amount: number;
-        } | null;
-      }>(`admin/finance/payments/${selectedPaymentId}`),
+      apiClient<AdminPaymentItem>(`admin/finance/payments/${selectedPaymentId}`),
     enabled: !!selectedPaymentId && hasPermission('finance.read'),
   });
 
@@ -242,10 +223,10 @@ export default function PaymentsPage() {
                       {p.resident ? (
                         <div className="flex flex-col">
                           <span className="font-semibold text-foreground">
-                            {p.resident.user.firstName} {p.resident.user.lastName || ''}
+                            {p.resident.firstName} {p.resident.lastName || ''}
                           </span>
                           <span className="text-[10px] text-muted font-mono">
-                            {p.resident.user.email}
+                            {p.resident.mobile}
                           </span>
                         </div>
                       ) : (
@@ -254,20 +235,20 @@ export default function PaymentsPage() {
                     </TableCell>
 
                     <TableCell className="text-xs">
-                      <span className="font-medium text-foreground">{p.property.name}</span>
+                      <span className="font-medium text-foreground">{p.resident?.property?.name}</span>
                       <span className="text-[10px] text-muted block">
-                        {p.organization.name}
+                        {p.resident?.property?.name ?? p.organizationId}
                       </span>
                     </TableCell>
 
                     <TableCell className="text-xs font-mono">
                       <Badge variant="secondary" className="text-[10px]">
-                        {p.paymentMode}
+                        {p.mode}
                       </Badge>
                     </TableCell>
 
                     <TableCell className="text-xs font-mono text-muted">
-                      {p.referenceNumber || '—'}
+                      {p.reference || '—'}
                     </TableCell>
 
                     <TableCell>
@@ -321,7 +302,7 @@ export default function PaymentsPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {isLoadingDetail || !paymentDetail ? (
+          {detailError ? <ErrorPanel error={detailError} onRetry={() => void retryDetail()} /> : isLoadingDetail || !paymentDetail ? (
             <div className="space-y-3 py-4">
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-24 w-full" />
@@ -348,13 +329,13 @@ export default function PaymentsPage() {
                 <div>
                   <span className="text-muted block">Payment Method:</span>
                   <span className="font-semibold text-foreground font-mono">
-                    {paymentDetail.paymentMode}
+                    {paymentDetail.mode}
                   </span>
                 </div>
                 <div>
                   <span className="text-muted block">Reference / UTR:</span>
                   <span className="font-mono text-foreground font-medium">
-                    {paymentDetail.referenceNumber || '—'}
+                    {paymentDetail.reference || '—'}
                   </span>
                 </div>
                 <div>
@@ -375,14 +356,14 @@ export default function PaymentsPage() {
                 <span className="text-muted block mb-1">Payer Details:</span>
                 <span className="font-semibold text-foreground">
                   {paymentDetail.resident
-                    ? `${paymentDetail.resident.user.firstName} ${
-                        paymentDetail.resident.user.lastName || ''
+                    ? `${paymentDetail.resident.firstName} ${
+                        paymentDetail.resident.lastName || ''
                       }`
                     : 'Unassigned payer'}
                 </span>
                 <span className="text-muted block text-[11px] font-mono">
-                  {paymentDetail.resident?.user.email} ·{' '}
-                  {paymentDetail.resident?.user.mobile}
+                  {paymentDetail.resident?.property.name} ·{' '}
+                  {paymentDetail.resident?.mobile}
                 </span>
               </div>
             </div>

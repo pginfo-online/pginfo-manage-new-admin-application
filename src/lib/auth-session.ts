@@ -79,8 +79,13 @@ export const authSession = {
 
   subscribe(listener: AuthListener): () => void {
     listeners.add(listener);
+    const notifyStorage = (event: StorageEvent) => {
+      if (event.key === USER_KEY || event.key === null) listener(this.isAuthenticated());
+    };
+    if (typeof window !== 'undefined') window.addEventListener('storage', notifyStorage);
     return () => {
       listeners.delete(listener);
+      if (typeof window !== 'undefined') window.removeEventListener('storage', notifyStorage);
     };
   },
 };

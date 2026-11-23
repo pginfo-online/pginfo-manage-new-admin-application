@@ -1,5 +1,6 @@
 'use client';
 
+import * as Dialog from '@radix-ui/react-dialog';
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -198,7 +199,7 @@ export function Sidebar() {
     },
   ];
 
-  const renderNavContent = () => (
+  const renderNavContent = (mobile = false) => (
     <div className="flex h-full flex-col justify-between">
       <div className="flex flex-col gap-6 p-4">
         {/* Brand Header */}
@@ -207,7 +208,7 @@ export function Sidebar() {
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 border border-brand-gold/40 text-brand-gold font-bold shadow-xs">
               <ShieldCheck className="h-5 w-5" />
             </div>
-            {sidebarOpen && (
+            {(sidebarOpen || mobile) && (
               <div className="flex flex-col">
                 <span className="text-sm font-bold tracking-tight text-foreground flex items-center gap-1.5">
                   PgInfo <span className="text-[11px] font-semibold text-brand-gold">ADMIN</span>
@@ -228,7 +229,7 @@ export function Sidebar() {
         </div>
 
         {/* Navigation Sections */}
-        <nav className="flex flex-col gap-6 overflow-y-auto max-h-[calc(100vh-180px)] pr-1">
+        <nav className="flex flex-col gap-6 overflow-y-auto max-h-[calc(100dvh-180px)] pr-1">
           {sections.map((section) => {
             const visibleItems = section.items.filter(
               (item) => !item.permission || hasPermission(item.permission),
@@ -237,7 +238,7 @@ export function Sidebar() {
 
             return (
               <div key={section.title} className="flex flex-col gap-1">
-                {sidebarOpen && (
+                {(sidebarOpen || mobile) && (
                   <span className="px-3 text-[10px] font-semibold tracking-wider text-muted uppercase mb-1">
                     {section.title}
                   </span>
@@ -255,14 +256,16 @@ export function Sidebar() {
                       key={item.href}
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      title={!sidebarOpen ? item.title : undefined}
+                      aria-label={item.title}
+                      aria-current={isActive ? 'page' : undefined}
+                      title={!sidebarOpen && !mobile ? item.title : undefined}
                       className={twMerge(
                         clsx(
                           'flex items-center gap-3 rounded-md px-3 py-2 text-xs font-medium transition-colors select-none',
                           isActive
                             ? 'bg-brand-gold/15 text-brand-gold-text dark:text-brand-gold font-semibold border-l-2 border-brand-gold'
                             : 'text-muted-foreground hover:bg-surface-subtle hover:text-foreground',
-                          !sidebarOpen && 'justify-center px-2',
+                          !sidebarOpen && !mobile && 'justify-center px-2',
                         ),
                       )}
                     >
@@ -274,7 +277,7 @@ export function Sidebar() {
                           ),
                         )}
                       />
-                      {sidebarOpen && (
+                      {(sidebarOpen || mobile) && (
                         <span className="truncate">{item.title}</span>
                       )}
                     </Link>
@@ -289,7 +292,7 @@ export function Sidebar() {
       {/* Footer Role Indicator & Collapse Toggle */}
       <div className="border-t border-border p-3">
         <div className="flex items-center justify-between">
-          {sidebarOpen && (
+          {(sidebarOpen || mobile) && (
             <div className="flex flex-col text-xs px-2 truncate">
               <span className="font-semibold text-foreground truncate">
                 Role: {role || 'Operator'}
@@ -319,7 +322,7 @@ export function Sidebar() {
       <aside
         className={twMerge(
           clsx(
-            'hidden md:flex flex-col border-r border-border bg-surface transition-all duration-200 z-30 shrink-0 sticky top-0 h-screen',
+            'hidden md:flex flex-col border-r border-border bg-surface transition-[width] duration-200 motion-reduce:transition-none z-30 shrink-0 sticky top-0 h-screen',
             sidebarOpen ? 'w-64' : 'w-18',
           ),
         )}
@@ -327,19 +330,16 @@ export function Sidebar() {
         {renderNavContent()}
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="relative w-72 max-w-[85vw] bg-surface h-full shadow-2xl z-50 flex flex-col">
-            {renderNavContent()}
-          </div>
-        </div>
-      )}
+      <Dialog.Root open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm md:hidden" />
+          <Dialog.Content className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-surface shadow-2xl md:hidden">
+            <Dialog.Title className="sr-only">Workspace navigation</Dialog.Title>
+            <Dialog.Description className="sr-only">Navigate to an administration page.</Dialog.Description>
+            {renderNavContent(true)}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </>
   );
 }
-

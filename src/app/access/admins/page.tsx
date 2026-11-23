@@ -87,8 +87,9 @@ export default function AdminsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.admins.list(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminPlatformAdminItem>>('admin/admins', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('admins.manage'),

@@ -1,32 +1,9 @@
 import type { PlatformAdminStatus, PlatformPermission, PlatformRole } from './auth';
 
-export type PropertyStatus =
-  | 'DRAFT'
-  | 'ACTIVE'
-  | 'INACTIVE'
-  | 'MAINTENANCE'
-  | 'ARCHIVED';
-
-export type PropertyType =
-  | 'INDEPENDENT_BUILDING'
-  | 'APARTMENT'
-  | 'VILLA'
-  | 'HOSTEL';
-
-export type RoomStatus =
-  | 'AVAILABLE'
-  | 'OCCUPIED'
-  | 'PARTIALLY_OCCUPIED'
-  | 'MAINTENANCE'
-  | 'BLOCKED'
-  | 'INACTIVE';
-
-export type BedStatus =
-  | 'AVAILABLE'
-  | 'OCCUPIED'
-  | 'RESERVED'
-  | 'MAINTENANCE'
-  | 'BLOCKED';
+export type PropertyStatus = 'ACTIVE' | 'INACTIVE' | 'UNDER_MAINTENANCE' | 'ARCHIVED';
+export type PropertyType = 'PG' | 'HOSTEL' | 'CO_LIVING' | 'FLAT' | 'APARTMENT' | 'RK' | 'OTHER';
+export type RoomStatus = 'AVAILABLE' | 'OCCUPIED' | 'PARTIALLY_OCCUPIED' | 'UNDER_MAINTENANCE' | 'ARCHIVED';
+export type BedStatus = 'AVAILABLE' | 'OCCUPIED' | 'RESERVED' | 'UNDER_MAINTENANCE' | 'ARCHIVED';
 
 export type ResidentStatus =
   | 'PENDING_MOVE_IN'
@@ -202,229 +179,113 @@ export interface AdminPropertyItem {
   };
   _count: {
     rooms: number;
-    beds: number;
+    residents: number;
   };
 }
 
-export interface AdminRoomItem {
-  id: string;
-  organizationId: string;
-  propertyId: string;
-  roomNumber: string;
-  floor: number;
+interface NamedEntity { id: string; name: string }
+interface RoomLabel { id: string; roomNumber: string }
+interface ResidentLabel { id: string; firstName: string; lastName: string | null }
+
+export interface AdminRoomItem extends RoomLabel {
+  floor: string | null;
   sharingType: string;
-  baseRentPaise: number;
+  rentAmount: number;
   status: RoomStatus;
-  property: {
-    id: string;
-    name: string;
-    slug: string;
-  };
-  _count: {
-    beds: number;
-  };
+  property: NamedEntity;
+  _count: { beds: number };
 }
 
 export interface AdminBedItem {
   id: string;
-  organizationId: string;
-  propertyId: string;
-  roomId: string;
   bedNumber: string;
   status: BedStatus;
-  monthlyRentPaise: number;
-  depositPaise: number;
-  room: {
-    id: string;
-    roomNumber: string;
-    property: {
-      id: string;
-      name: string;
-    };
-  };
-  occupancyRecords?: Array<{
-    resident: {
-      id: string;
-      user: {
-        id: string;
-        firstName: string;
-        lastName: string | null;
-        email: string;
-        mobile: string | null;
-      };
-    };
-  }>;
+  rentAmount: number | null;
+  room: RoomLabel & { property: NamedEntity };
+  residents: ResidentLabel[];
 }
 
-export interface AdminResidentItem {
-  id: string;
-  organizationId: string;
-  propertyId: string;
-  roomId: string;
-  bedId: string;
+export interface AdminResidentItem extends ResidentLabel {
   status: ResidentStatus;
-  moveInDate: string;
+  joiningDate: string;
+  moveInDate: string | null;
   moveOutDate: string | null;
-  rentPaise: number;
-  depositPaise: number;
-  user: {
-    id: string;
-    firstName: string;
-    lastName: string | null;
-    email: string;
-    mobile: string | null;
-  };
-  property: {
-    id: string;
-    name: string;
-  };
-  room: {
-    id: string;
-    roomNumber: string;
-  };
-  bed: {
-    id: string;
-    bedNumber: string;
-  };
+  monthlyRent: number;
+  securityDeposit: number;
+  email: string | null;
+  mobile: string;
+  property: NamedEntity;
+  room: RoomLabel | null;
+  bed: { id: string; bedNumber: string } | null;
 }
 
 export interface AdminBookingItem {
   id: string;
-  organizationId: string;
-  propertyId: string;
-  roomId: string;
-  bedId: string;
   status: BookingStatus;
-  expectedCheckInDate: string;
-  tokenAmountPaise: number;
+  expectedMoveIn: string | null;
+  tokenAmount: number;
   createdAt: string;
-  user: {
-    id: string;
-    firstName: string;
-    lastName: string | null;
-    email: string;
-    mobile: string | null;
-  };
-  property: {
-    id: string;
-    name: string;
-  };
-  room: {
-    id: string;
-    roomNumber: string;
-  };
-  bed: {
-    id: string;
-    bedNumber: string;
-  };
+  guestName: string;
+  guestMobile: string;
+  guestEmail: string | null;
+  property: NamedEntity;
+  bed: { id: string; bedNumber: string; room: RoomLabel } | null;
 }
 
 export interface AdminComplaintItem {
   id: string;
-  organizationId: string;
-  propertyId: string;
-  ticketNumber: string;
-  title: string;
   description: string;
+  location: string | null;
+  category: NamedEntity;
+  room: RoomLabel | null;
+  assignedTo: string | null;
   urgency: ComplaintUrgency;
   status: ComplaintStatus;
   createdAt: string;
-  updatedAt: string;
-  property: {
-    id: string;
-    name: string;
-  };
-  resident?: {
-    id: string;
-    user: {
-      id: string;
-      firstName: string;
-      lastName: string | null;
-      email: string;
-    };
-  } | null;
-  assignedTo?: {
-    id: string;
-    firstName: string;
-    lastName: string | null;
-  } | null;
+  property: NamedEntity;
 }
 
 export interface AdminAnnouncementItem {
   id: string;
   organizationId: string;
   title: string;
-  message: string;
+  body: string;
   scope: string;
   status: AnnouncementStatus;
   sentAt: string | null;
   createdAt: string;
-  organization: {
-    id: string;
-    name: string;
-  };
+  organization: NamedEntity;
 }
 
 export interface AdminPaymentItem {
   id: string;
   organizationId: string;
-  propertyId: string;
-  amount: number; // in paise!
+  amount: number;
   status: PaymentStatus;
-  paymentMode: PaymentMode;
+  mode: PaymentMode;
   collectionDate: string;
-  referenceNumber: string | null;
+  reference: string | null;
   createdAt: string;
-  organization: {
-    id: string;
-    name: string;
-  };
-  property: {
-    id: string;
-    name: string;
-  };
-  resident?: {
-    id: string;
-    user: {
-      id: string;
-      firstName: string;
-      lastName: string | null;
-      email: string;
-    };
-  } | null;
+  resident: (ResidentLabel & { mobile: string; property: NamedEntity }) | null;
 }
 
 export interface AdminLedgerItem {
   id: string;
   organizationId: string;
   invoiceNumber: string;
-  amount: number; // paise
-  platformFee: number; // paise
-  transferAmount: number; // paise
+  amount: number;
+  platformFee: number;
+  transferAmount: number;
   status: string;
   createdAt: string;
-  organization: {
-    id: string;
-    name: string;
-  };
+  property: NamedEntity | null;
 }
 
 export interface AdminPendingWorkQueue {
-  pendingPayments: AdminPaymentItem[];
-  disputedPayments: AdminPaymentItem[];
-  unpaidInvoices: Array<{
-    id: string;
-    invoiceNumber: string;
-    amount: number;
-    platformFee: number;
-    transferAmount: number;
-    status: string;
-    createdAt: string;
-    organization: {
-      id: string;
-      name: string;
-    };
-  }>;
+  summary: { pendingPayments: number; pendingPaymentAmountPaise: number; pendingInvoices: number; pendingPayoutAccounts: number; truncated: boolean };
+  payments: Array<Omit<AdminPaymentItem, 'resident' | 'collectionDate'> & { resident: ResidentLabel | null }>;
+  invoices: Array<Omit<AdminLedgerItem, 'property'>>;
+  payoutAccounts: Array<Pick<AdminPayoutAccountItem, 'id' | 'businessName' | 'accountNumberMasked' | 'status' | 'kycStatus'>>;
 }
 
 export interface AdminPayoutAccountItem {
@@ -559,17 +420,14 @@ export interface AdminDashboardData {
 }
 
 export interface PortfolioReportRow {
-  organizationId: string;
-  organizationName: string;
+  id: string;
+  name: string;
+  slug: string;
+  isActive: boolean;
   properties: number;
-  rooms: number;
-  beds: number;
-  occupiedBeds: number;
-  occupancyRate: number;
+  residents: number;
+  collections: number;
   collectedPaise: number;
-  pendingPaise: number;
-  platformFeesPaise: number;
-  openComplaints: number;
-  openCases: number;
+  expensesPaise: number;
+  outstandingPaise: number;
 }
-

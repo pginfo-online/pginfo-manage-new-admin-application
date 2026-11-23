@@ -103,8 +103,9 @@ export default function InventoryPage() {
     isFetching: isFetchingRooms,
   } = useQuery({
     queryKey: queryKeys.inventory.rooms(roomParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminRoomItem>>('admin/rooms', {
+        signal,
         params: roomParams,
       }),
     enabled: hasPermission('inventory.read') && activeTab === 'rooms',
@@ -118,8 +119,9 @@ export default function InventoryPage() {
     isFetching: isFetchingBeds,
   } = useQuery({
     queryKey: queryKeys.inventory.beds(bedParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminBedItem>>('admin/beds', {
+        signal,
         params: bedParams,
       }),
     enabled: hasPermission('inventory.read') && activeTab === 'beds',
@@ -259,9 +261,8 @@ export default function InventoryPage() {
                 <option value="AVAILABLE">AVAILABLE</option>
                 <option value="OCCUPIED">OCCUPIED</option>
                 <option value="PARTIALLY_OCCUPIED">PARTIALLY OCCUPIED</option>
-                <option value="MAINTENANCE">MAINTENANCE</option>
-                <option value="BLOCKED">BLOCKED</option>
-                <option value="INACTIVE">INACTIVE</option>
+                <option value="UNDER_MAINTENANCE">UNDER MAINTENANCE</option>
+                <option value="ARCHIVED">ARCHIVED</option>
               </select>
             ) : (
               <select
@@ -277,8 +278,8 @@ export default function InventoryPage() {
                 <option value="AVAILABLE">AVAILABLE</option>
                 <option value="OCCUPIED">OCCUPIED</option>
                 <option value="RESERVED">RESERVED</option>
-                <option value="MAINTENANCE">MAINTENANCE</option>
-                <option value="BLOCKED">BLOCKED</option>
+                <option value="UNDER_MAINTENANCE">UNDER MAINTENANCE</option>
+                <option value="ARCHIVED">ARCHIVED</option>
               </select>
             )}
 
@@ -349,13 +350,13 @@ export default function InventoryPage() {
                           </span>
                         </TableCell>
                         <TableCell className="text-xs text-muted">
-                          Floor {room.floor}
+                          {room.floor || "—"}
                         </TableCell>
                         <TableCell className="text-xs text-muted">
                           {room.sharingType.replace(/_/g, ' ')}
                         </TableCell>
                         <TableCell className="text-xs font-semibold text-foreground">
-                          {formatPaise(room.baseRentPaise)}
+                          {formatPaise(room.rentAmount)}
                         </TableCell>
                         <TableCell className="text-xs">
                           <Badge variant="secondary" className="font-mono">
@@ -373,7 +374,7 @@ export default function InventoryPage() {
                               onClick={() => {
                                 setEditingRoom(room);
                                 setNextRoomStatus(
-                                  ['AVAILABLE', 'MAINTENANCE', 'BLOCKED', 'INACTIVE'].includes(
+                                  ['AVAILABLE', 'UNDER_MAINTENANCE', 'ARCHIVED'].includes(
                                     room.status,
                                   )
                                     ? room.status
@@ -439,7 +440,6 @@ export default function InventoryPage() {
                       <TableHead>Bed Number</TableHead>
                       <TableHead>Room & Property</TableHead>
                       <TableHead>Monthly Rent</TableHead>
-                      <TableHead>Deposit</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Current Resident</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
@@ -448,7 +448,7 @@ export default function InventoryPage() {
                   <TableBody>
                     {bedsData.data.map((bed) => {
                       const resident =
-                        bed.occupancyRecords?.[0]?.resident?.user;
+                        bed.residents[0];
 
                       return (
                         <TableRow key={bed.id}>
@@ -464,10 +464,7 @@ export default function InventoryPage() {
                             </span>
                           </TableCell>
                           <TableCell className="text-xs font-semibold text-foreground">
-                            {formatPaise(bed.monthlyRentPaise)}
-                          </TableCell>
-                          <TableCell className="text-xs text-muted">
-                            {formatPaise(bed.depositPaise)}
+                            {formatPaise(bed.rentAmount)}
                           </TableCell>
                           <TableCell>
                             <StatusBadge status={bed.status} />
@@ -479,7 +476,7 @@ export default function InventoryPage() {
                                   {resident.firstName} {resident.lastName || ''}
                                 </span>
                                 <span className="text-[10px] text-muted">
-                                  {resident.mobile || resident.email}
+                                  {resident.id}
                                 </span>
                               </div>
                             ) : (
@@ -494,7 +491,7 @@ export default function InventoryPage() {
                                 onClick={() => {
                                   setEditingBed(bed);
                                   setNextBedStatus(
-                                    ['AVAILABLE', 'MAINTENANCE', 'BLOCKED'].includes(bed.status)
+                                    ['AVAILABLE', 'UNDER_MAINTENANCE', 'ARCHIVED'].includes(bed.status)
                                       ? bed.status
                                       : 'AVAILABLE',
                                   );
@@ -581,10 +578,9 @@ export default function InventoryPage() {
                   className="w-full h-9 rounded-md border border-border bg-surface px-3 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-brand-gold"
                 >
                   <option value="AVAILABLE">AVAILABLE</option>
-                  <option value="MAINTENANCE">MAINTENANCE</option>
-                  <option value="BLOCKED">BLOCKED</option>
-                  <option value="INACTIVE">INACTIVE</option>
-                </select>
+                  <option value="UNDER_MAINTENANCE">UNDER MAINTENANCE</option>
+                  <option value="ARCHIVED">ARCHIVED</option>
+                  </select>
               </div>
 
               <div className="space-y-1.5">
@@ -672,8 +668,8 @@ export default function InventoryPage() {
                   className="w-full h-9 rounded-md border border-border bg-surface px-3 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-brand-gold"
                 >
                   <option value="AVAILABLE">AVAILABLE</option>
-                  <option value="MAINTENANCE">MAINTENANCE</option>
-                  <option value="BLOCKED">BLOCKED</option>
+                  <option value="UNDER_MAINTENANCE">UNDER MAINTENANCE</option>
+                  <option value="ARCHIVED">ARCHIVED</option>
                 </select>
               </div>
 

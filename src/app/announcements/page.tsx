@@ -43,8 +43,9 @@ export default function AnnouncementsPage() {
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: queryKeys.support.announcements(queryParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       apiClient<PaginatedResponse<AdminAnnouncementItem>>('admin/announcements', {
+        signal,
         params: queryParams,
       }),
     enabled: hasPermission('support.read'),
@@ -167,7 +168,7 @@ export default function AnnouncementsPage() {
                           {a.title}
                         </span>
                         <span className="text-xs text-muted truncate">
-                          {a.message}
+                          {a.body}
                         </span>
                       </div>
                     </TableCell>
