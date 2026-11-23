@@ -98,7 +98,7 @@ admin/
 
 ### 1. Configure the API
 
-The admin app uses the same-origin `/api/v1` proxy, which forwards to the backend at `http://127.0.0.1:3009` by default. Set `PGINFO_BACKEND_ORIGIN` to use a different backend origin. An explicitly configured `NEXT_PUBLIC_API_URL` can still point at a direct HTTP(S) API endpoint.
+The admin app uses the same-origin `/api/v1` proxy. In production, it forwards requests to `https://app.pginfo.business`; in local development, it forwards to `http://127.0.0.1:3009`. Set `PGINFO_BACKEND_ORIGIN` to override the backend origin. The override is read when Next.js builds the app, so redeploy after changing it.
 
 ### 2. Install Dependencies
 ```sh
@@ -126,6 +126,14 @@ pnpm run lint
 pnpm run build
 pnpm run start
 ```
+
+### 7. Deploy to Vercel
+
+1. Import the repository in Vercel and set **Root Directory** to `admin`.
+2. Keep the detected **Next.js** framework and default build settings (`pnpm run build`).
+3. Deploy. The production backend origin defaults to `https://app.pginfo.business`, so no API environment variable is required.
+
+To use a different backend, set `PGINFO_BACKEND_ORIGIN` in the Vercel project's Environment Variables for the environments you deploy, then redeploy. Use only the origin (for example, `https://api.example.com`), not the `/api/v1` path; the app adds that path through its proxy.
 
 ---
 

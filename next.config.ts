@@ -15,7 +15,11 @@ const nextConfig: NextConfig = {
     }];
   },
   async rewrites() {
-    const backend = (process.env.PGINFO_BACKEND_ORIGIN ?? 'http://127.0.0.1:3009').replace(/\/+$/, '');
+    const defaultBackend =
+      process.env.NODE_ENV === 'production'
+        ? 'https://app.pginfo.business'
+        : 'http://127.0.0.1:3009';
+    const backend = (process.env.PGINFO_BACKEND_ORIGIN ?? defaultBackend).replace(/\/+$/, '');
     return [{ source: '/api/v1/:path*', destination: `${backend}/api/v1/:path*` }];
   },
   cacheComponents: true,
