@@ -64,10 +64,10 @@ export default function PlatformLedgerPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            Platform Revenue & Transfer Ledger
+            Rent Invoice Ledger
           </h1>
           <p className="text-xs text-muted">
-            Rent invoice distribution, gross collection, platform SaaS fees, and landlord owner transfer balances
+            Rent invoice amounts, collection status, and historical Razorpay Route transfers
           </p>
         </div>
 
@@ -130,7 +130,7 @@ export default function PlatformLedgerPage() {
                   <TableHead>Property</TableHead>
                   <TableHead>Gross Rent</TableHead>
                   <TableHead>Platform Fee</TableHead>
-                  <TableHead>Owner Transfer</TableHead>
+                  <TableHead>Historical Route Transfer</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Created At</TableHead>
                 </TableRow>
@@ -155,11 +155,11 @@ export default function PlatformLedgerPage() {
                     </TableCell>
 
                     <TableCell className="text-xs font-semibold text-brand-gold-text dark:text-brand-gold">
-                      {formatPaise(item.platformFee)}
+                      {item.status === 'PAID' && item.collectionType === 'AUTOPAY' ? formatPaise(item.platformFee) : '—'}
                     </TableCell>
 
                     <TableCell className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                      {formatPaise(item.transferAmount)}
+                      {item.razorpayTransferId ? formatPaise(item.transferAmount) : '—'}
                     </TableCell>
 
                     <TableCell>

@@ -61,6 +61,15 @@ export default function PayoutAccountsPage() {
   const [nextKycStatus, setNextKycStatus] = useState<KycStatus>('VERIFIED');
   const [nextAccountStatus, setNextAccountStatus] =
     useState<PayoutAccountStatus>('ACTIVE');
+  const [revealedBank, setRevealedBank] = useState<{ id: string; accountNumber: string } | null>(null);
+  const bankDetails = useMutation({
+    mutationFn: (id: string) =>
+      apiClient<{ accountNumber: string }>(`admin/finance/payout-accounts/${id}/bank-details`, { method: 'POST' }),
+    onSuccess: (data, id) => {
+      setRevealedBank({ id, accountNumber: data.accountNumber });
+      bankDetails.reset();
+    },
+  });
   const [reviewReason, setReviewReason] = useState('');
   const [reviewError, setReviewError] = useState<string | null>(null);
 
@@ -109,6 +118,7 @@ export default function PayoutAccountsPage() {
       void queryClient.invalidateQueries({ queryKey: ['admin', 'finance', 'pending'] });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
       setReviewingAccount(null);
+      setRevealedBank(null);
       setReviewReason('');
       setReviewError(null);
     },
@@ -310,7 +320,9 @@ export default function PayoutAccountsPage() {
                                 ? 'VERIFIED'
                                 : acc.kycStatus,
                             );
-                            setNextAccountStatus(acc.status);
+                            setNextAccountStatus(acc.kycStatus === 'SUBMITTED' ? 'ACTIVE' : acc.status);
+                            setRevealedBank(null);
+                            bankDetails.reset();
                             setReviewReason('');
                             setReviewError(null);
                           }}
@@ -344,7 +356,13 @@ export default function PayoutAccountsPage() {
       {reviewingAccount && (
         <Dialog
           open={Boolean(reviewingAccount)}
-          onOpenChange={(open) => !open && setReviewingAccount(null)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setReviewingAccount(null);
+              setRevealedBank(null);
+              bankDetails.reset();
+            }
+          }}
         >
           <DialogContent>
             <DialogHeader>
@@ -379,6 +397,19 @@ export default function PayoutAccountsPage() {
                     {reviewingAccount.ifscCode}
                   </span>
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-sm">Beneficiary {reviewingAccount.beneficiaryName}</p>
+                <Button type="button" variant="outline" size="sm" disabled={bankDetails.isPending}
+                  onClick={() => {
+                    if (revealedBank?.id === reviewingAccount.id) setRevealedBank(null);
+                    else bankDetails.mutate(reviewingAccount.id);
+                  }}>
+                  {revealedBank?.id === reviewingAccount.id ? 'Hide bank account number' : 'Reveal bank account number'}
+                </Button>
+                {revealedBank?.id === reviewingAccount.id && <p className="text-sm font-mono">{revealedBank.accountNumber}</p>}
+                {bankDetails.error && <ErrorPanel error={bankDetails.error} />}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -438,7 +469,7 @@ export default function PayoutAccountsPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setReviewingAccount(null)}
+                  onClick={() => { setReviewingAccount(null); setRevealedBank(null); bankDetails.reset(); }}
                   disabled={reviewMutation.isPending}
                 >
                   Cancel

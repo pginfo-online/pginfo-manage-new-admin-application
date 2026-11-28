@@ -276,6 +276,8 @@ export interface AdminLedgerItem {
   amount: number;
   platformFee: number;
   transferAmount: number;
+  collectionType?: string;
+  razorpayTransferId?: string | null;
   status: string;
   createdAt: string;
   property: NamedEntity | null;
@@ -293,6 +295,7 @@ export interface AdminPayoutAccountItem {
   organizationId: string;
   businessName: string;
   accountNumberMasked: string;
+  beneficiaryName: string;
   ifscCode: string;
   status: PayoutAccountStatus;
   kycStatus: KycStatus;

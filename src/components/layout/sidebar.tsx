@@ -138,7 +138,13 @@ export function Sidebar() {
           permission: 'finance.read',
         },
         {
-          title: 'Platform Ledger',
+          title: 'Online Collections & Payouts',
+          href: '/finance/collections',
+          icon: Landmark,
+          permission: 'finance.read',
+        },
+        {
+          title: 'Rent Invoice Ledger',
           href: '/finance/ledger',
           icon: Receipt,
           permission: 'finance.read',
